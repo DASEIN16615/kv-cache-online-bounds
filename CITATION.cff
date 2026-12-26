@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software or Lean 4 formalization, please cite it as below."
+title: "Fixed-Memory, Bounded-Prompt, and Randomized Lower Bounds for Fully Online KV-Cache Scheduling"
+authors:
+  - family-names: "Liu"
+    given-names: "Chengyuan"
+    affiliation: "Capital Normal University, Beijing, China"
+version: "1.0.0-r2"
+date-released: "2026-12-24"
+license: "MIT"

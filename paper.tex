@@ -1,0 +1,188 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue,
+  pdftitle={Fixed-Memory, Bounded-Prompt, and Randomized Lower Bounds for Fully Online KV-Cache Scheduling},
+  pdfauthor={Chengyuan Liu}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{Fixed-Memory, Bounded-Prompt, and Randomized Lower Bounds for\\Fully Online KV-Cache Scheduling}
+\author{Chengyuan Liu\thanks{Capital Normal University, Beijing, China. AI-assisted tools were used for formalization drafting, verification scripting, and manuscript editing; the author takes full responsibility for all claims.}}
+\date{December 24, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study the fully online, nonpreemptive KV-cache scheduling model for large-language-model inference introduced by Jaillet et al.\ (2025) and recently analyzed by D'Ambrosio (\href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}, 2026), who proved $\frac{n-1}{12} \le R_{\mathrm{det}}(n) \le n$ using a single quadratic memory point $M = 2(n-1)n$ and prompts of size $M/2$.
+We resolve three open questions posed in that work:
+(1) \emph{Two-parameter fixed-memory scaling and constant tightening}: using a staggered wide-short adversary, we prove that for every $n \ge 2$ and every fixed memory capacity $M \ge 3$,
+\[
+R_{\mathrm{det}}(n, M) \;\ge\; \frac{n(M - 1) + (M - 3)}{2n + 2M - 5}.
+\]
+Taking $M \to \infty$ tightens the worst-over-memory deterministic bound by a factor of $6$ asymptotically (and $18$ at $n=2$) to $\frac{n+1}{2} \le R_{\mathrm{det}}(n) \le n$, while fixing any $M \ge 3$ and taking $n \to \infty$ gives $\liminf_{n \to \infty} R_{\mathrm{det}}(n, M) \ge \frac{M-1}{2}$.
+(2) \emph{Bounded-prompt regime}: for every integer $p \ge 2$ and every $M \ge \max(4, p(p-1))$, restricting all request prompts to $s_q \le \lfloor M/p \rfloor$ still yields a linear lower bound $R_{\mathrm{det}}^{(s \le \lfloor M/p \rfloor)}(n, M) \ge \frac{(M-1) + (n-1)\lfloor M/p \rfloor}{2(M-1) + 2(n-1)} = \Omega(n/p)$.
+(3) \emph{Randomized competitive ratio}: against an oblivious adversary, an explicit uniform $T$-branch distribution via Yao's minimax principle yields $R_{\mathrm{rand}}(n, M) = \Omega\bigl(\frac{M\sqrt{n}}{M+n}\bigr)$ and $R_{\mathrm{rand}}(n) = \Omega(\sqrt{n})$.
+Every definition, causality lemma, arbitrary-reordering counting argument, comparator schedule, and main theorem is formalized end-to-end in pure Lean~4.14.0 Core with zero Mathlib dependencies, zero \texttt{sorry}, and only the standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), accompanied by an independent Python verifier and four negative controls.
+\end{abstract}
+
+\section{Introduction}
+Continuous batching in LLM inference couples concurrently decoding requests through GPU KV-cache memory: each active request consumes one additional memory unit per generated token and releases its cache only upon completion.
+In the fully online nonpreemptive model of Jaillet et al.\ (2025) and D'Ambrosio (\href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}), requests $q = (a_q, s_q, o_q)$ arrive adversarially with known prompt length $s_q \ge 1$ and output length $o_q \ge 1$ satisfying $s_q + o_q \le M$, cannot be paused or restarted once admitted, and are evaluated by total end-to-end latency $\mathrm{TEL}(I) = \sum_{q \in I} (C_q - a_q)$.
+
+D'Ambrosio (\href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}) closed the polynomial gap between Jaillet et al.'s $\Omega(\sqrt{n})$ lower bound and the elementary serial upper bound $n$, proving $(n-1)/12 \le R_{\mathrm{det}}(n) \le n$.
+However, that construction released all $k = n-1$ wide short requests simultaneously at $r = b + M/2$, forcing the hindsight optimum itself to pay $\Theta(k^2)$ queueing delay unless $M \ge 2k(k+1)$.
+Consequently, Section~6 of \href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1} left open: (i) the tight two-parameter fixed-memory dependence $R_{\mathrm{det}}(n, M)$ for arbitrary fixed $M$, (ii) whether bounded prompt sizes ($s_q \le \alpha M$) alter the asymptotic hardness, (iii) optimizing the constants $1/12$ vs.\ $1$, and (iv) randomized lower bounds.
+
+\paragraph{Our Contributions.}
+By staggering short requests across consecutive rounds (and waves of size $p - 1$ under bounded prompts), we eliminate the $\Theta(k^2)$ offline queueing overhead completely. Table~\ref{tab:summary} summarizes our improvements over \href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}.
+
+\begin{table}[t]
+\centering
+\caption{Summary of lower bounds for fully online nonpreemptive KV-cache scheduling.}
+\label{tab:summary}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Regime & D'Ambrosio (\href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}) & This Work (Lean 4.14.0 Core) \\
+\midrule
+Fixed $M$, deterministic & Only $M = 2n(n-1)$ & $\frac{n(M-1)+(M-3)}{2n+2M-5}$ for all $n \ge 2, M \ge 3$ \\
+Small fixed $M$ ($n \to \infty$) & Open & $\liminf_{n\to\infty} R_{\mathrm{det}}(n,M) \ge \frac{M-1}{2}$ \\
+Worst-over-memory $R_{\mathrm{det}}(n)$ & $(n-1)/12$ & $(n+1)/2$ ($6\times$ tighter; $18\times$ at $n=2$) \\
+Bounded prompt $s_q \le \lfloor M/p \rfloor$ & Open & $\frac{(M-1)+(n-1)\lfloor M/p \rfloor}{2(M-1)+2(n-1)} = \Omega(n/p)$ \\
+Randomized $R_{\mathrm{rand}}(n, M)$ & Not addressed & $\Omega\!\left(\frac{M\sqrt{n}}{M+n}\right)$; $R_{\mathrm{rand}}(n) = \Omega(\sqrt{n})$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Exact Discrete Model}
+We adopt the exact discrete start-of-round model of \href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}.
+Fix an integer memory capacity $M \ge 2$. A finite instance $I$ is a list of labeled requests $q = (\mathrm{id}_q, a_q, s_q, o_q)$ with $a_q \in \mathbb{Z}_{\ge 0}$, $s_q, o_q \in \mathbb{Z}_{\ge 1}$, and $s_q + o_q \le M$.
+Given start times $b_q \ge a_q$, request $q$ is active on rounds $t \in \{b_q, \dots, b_q + o_q - 1\}$, finishes at $C_q = b_q + o_q$, and uses memory $s_q + (t - b_q) + 1$ in active round $t$.
+A schedule is \emph{feasible} if $b_q \ge a_q$ for all $q \in I$ and $\sum_{q: b_q \le t < b_q + o_q} (s_q + (t - b_q) + 1) \le M$ for all $t \in \mathbb{Z}_{\ge 0}$.
+Its cost is $\mathrm{TEL}(I) = \sum_{q \in I} (b_q + o_q - a_q)$.
+
+A deterministic scheduler $A$ at fixed memory $M$ is \emph{causal} if whenever two valid instances $I_1, I_2$ have identical revealed prefixes through round $t$ (all requests with $a_q \le t$), every revealed request satisfies $b_q(I_1) \le t \iff b_q(I_2) \le t$.
+We formalize two immediate consequences in \texttt{KVCache/Model.lean}:
+\begin{lemma}[Causality Lemmas]\label{lem:causal}
+Let $A$ be a deterministic causal scheduler at memory $M$, and let $I_1, I_2$ be valid instances with $q \in I_1$.
+\begin{enumerate}
+  \item (\texttt{causal\_start\_eq}) If $a_q \le b := b_q(I_1)$ and $I_1, I_2$ have identical revealed prefixes through $b$, then $b_q(I_2) = b$.
+  \item (\texttt{causal\_start\_ge}) If $a_q = 0$, $r \le b_q(I_1)$, and $I_1, I_2$ have identical revealed prefixes through every $t < r$, then $r \le b_q(I_2)$.
+\end{enumerate}
+\end{lemma}
+
+To handle arbitrary online reorderings of short requests without assuming index order, we prove a general bounded-multiplicity counting lemma in \texttt{KVCache/Model.lean}:
+\begin{lemma}[Bounded-Multiplicity Sum Bound, \texttt{sumNat\_ge\_of\_count\_le}]\label{lem:count}
+Let $w \ge 1$, $m, T_0 \in \mathbb{Z}_{\ge 0}$, and let $L$ be a finite list of natural numbers such that every $x \in L$ satisfies $x \ge T_0$, every value $t$ appears at most $w$ times in $L$, and $|L| \ge mw$. Then
+\[
+2 \sum_{x \in L} x \;\ge\; 2 |L| T_0 + w m (m - 1).
+\]
+\end{lemma}
+\begin{proof}
+By induction on $m$ (for all $T_0$ and $L$ simultaneously). For $m=0$ the claim is immediate. For $m+1$, partition $L$ into $L_{=} = \{x \in L : x = T_0\}$ (size $\le w$) and $L_{>} = \{x \in L : x \ge T_0 + 1\}$ (size $|L| - |L_{=}| \ge mw$). Applying the induction hypothesis to $(T_0 + 1, L_{>})$ yields $2\sum_{L} x \ge 2|L|T_0 + 2|L_{>}| + wm(m-1) \ge 2|L|T_0 + 2mw + wm(m-1) = 2|L|T_0 + w(m+1)m$.
+\end{proof}
+
+\section{Theorem 1: Fixed-Memory Scaling and $6\times$ Constant Tightening}
+For $M \ge 3$, $k \ge 1$ ($n = k+1$), and release offset $r$, define the staggered wide-short instance $\mathcal{I}_{\mathrm{stag}}(M, k, r)$ consisting of one long request $L = (0, 0, 1, M-1)$ and $k$ wide unit-output requests $S_j = (j+1, r+j, M-1, 1)$ for $0 \le j < k$.
+
+\begin{theorem}[Fixed-Memory Two-Parameter Lower Bound]\label{thm:fixed}
+For every fixed memory $M \ge 3$, every $n = k+1 \ge 2$, and every deterministic causal scheduler $A$ at memory $M$, there exists a valid $n$-request instance $I$ at memory $M$ and a feasible offline schedule $\mathrm{opt}$ with $\mathrm{TEL}(I; \mathrm{opt}) > 0$ such that
+\[
+\bigl(n(M-1) + (M-3)\bigr) \cdot \mathrm{TEL}(I; \mathrm{opt}) \;\le\; (2n + 2M - 5) \cdot \mathrm{TEL}(I; A).
+\]
+\end{theorem}
+\begin{proof}
+Let $b = A([L])_0$ be $A$'s start time on the singleton $\{L\}$, and set $r = b + 1$ and $I = \mathcal{I}_{\mathrm{stag}}(M, k, r)$.
+By Lemma~\ref{lem:causal}(1), $A$ starts $L$ at $b$ in $I$.
+While $L$ is active on $[b, b+M-2]$, it uses at least $2$ units of memory, whereas each $S_j$ uses $M$ units; hence no $S_j$ can start before $b+M-1$, and at most one $S_j$ can start in any round $t$.
+Applying Lemma~\ref{lem:count} with $w=1, m=k, T_0 = b+M-1$ gives $2\sum_j b_{S_j} \ge 2k(b+M-1) + k(k-1)$.
+Since $2\sum_j (r+j) = 2k(b+1) + k(k-1)$ and $C_{S_j} = b_{S_j} + 1$, subtracting yields $\mathrm{TEL}(I; A) \ge b + n(M-1)$.
+
+For the offline comparator:
+\begin{itemize}
+  \item \emph{Late start ($b \ge M-2$)}: run $L$ at $0$ (finishing at $M-1 \le b+1$) and each $S_j$ at $b+1+j$, giving $\mathrm{OPT} \le M - 1 + k$. Since $b \ge M-2$, $\mathrm{TEL}(I; A) \ge n(M-1) + (M-3)$ and $M-1+k \le 2n+2M-5$.
+  \item \emph{Early start ($b \le M-3$)}: run each $S_j$ at $b+1+j$ and $L$ at $b+1+k$, giving $\mathrm{OPT} \le 2k + M + b$. Setting $d = (M-3)-b \ge 0$, we have $2n+2M-5 = (2k+M+b)+d$ and $n(M-1)+(M-3) = (b+n(M-1))+d$, while $2k+M+b \le b+n(M-1)$ whenever $M \ge 4$ (and $d=0$ when $M=3$). Cross-multiplying closes the proof. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{corollary}[$6\times$ Worst-Memory Tightening and Fixed-$M$ Asymptotic]\label{cor:fixed}
+For every $n = k+1 \ge 2$ and $D \ge 1$, fixing $M = nD + 3$ gives $R_{\mathrm{det}}(n, M) \ge \frac{(n+1)D}{2(D+1)}$, hence $R_{\mathrm{det}}(n) \ge \frac{n+1}{2}$ (tightening \href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}'s $\frac{n-1}{12}$ by $6\times$).
+For every fixed $M \ge 3$ and $D \ge 1$, setting $n = (M-1)D + 1$ gives $R_{\mathrm{det}}(n, M) \ge \frac{(M-1)D}{2(D+1)}$, hence $\liminf_{n\to\infty} R_{\mathrm{det}}(n, M) \ge \frac{M-1}{2}$.
+\end{corollary}
+
+\section{Theorem 2: Bounded-Prompt Regime ($s_q \le \lfloor M/p \rfloor$)}
+\begin{theorem}[Linear Hardness Under Bounded Prompts]\label{thm:bounded}
+Let $p \ge 2$, $M \ge \max(4, p(p-1))$, and $m \ge 1$, and set $k = m(p-1)$ and $n = k + 1$.
+For every deterministic causal scheduler $A$ at memory $M$, there exists a valid $n$-request instance $I$ with $s_q \le \lfloor M/p \rfloor$ for all $q \in I$, and a feasible offline schedule $\mathrm{opt}$ with $\mathrm{TEL}(I; \mathrm{opt}) > 0$, such that
+\[
+\bigl((M - 1) + k \lfloor M/p \rfloor\bigr) \cdot \mathrm{TEL}(I; \mathrm{opt}) \;\le\; \bigl(2(M - 1) + 2k\bigr) \cdot \mathrm{TEL}(I; A).
+\]
+\end{theorem}
+\begin{proof}
+Set $s = \lfloor M/p \rfloor$ and $w = p - 1$. From $M \ge p(p-1)$ we obtain $s \ge p-1$, hence $w(s+1) \le M < p(s+1)$.
+Let $b = A([L])_0$ and release $m$ staggered waves of $w$ requests $S_{u,v} = (r + u, s, 1)$ starting at $r = b + M - s$.
+For every active round $t \in [r, b+M-2]$, $L$ uses at least $M - s + 2$ memory, so $L$ and any $S_{u,v}$ require at least $M + 3 > M$ memory; thus no short starts before $b + M - 1$.
+Because $p(s+1) > M$, at most $w$ shorts can start in any round.
+Applying Lemma~\ref{lem:count} with $w = p - 1$ gives $\mathrm{TEL}(I; A) \ge (b + M - 1) + k s$.
+Conversely, because $w(s+1) \le M$, each wave fits in one round; running $L$ at $0$ (if $r \ge M-1$) or at $r+m$ (if $r < M-1$) yields $\mathrm{OPT} \le 2(M-1) + 2k$.
+\end{proof}
+
+\section{Theorem 3: Oblivious-Adversary Randomized Lower Bound}
+\begin{theorem}[Yao Minimax Randomized Lower Bound]\label{thm:yao}
+Fix $M \ge 4$, $k \ge 1$ ($n = k+1$), and $T \ge 2$, and set $h = \lfloor M/2 \rfloor$ and $r_i = 1 + i h$ for $0 \le i < T$.
+For every $0 \le i < T$, the instance $I_i = \mathcal{I}_{\mathrm{stag}}(M, k, r_i)$ is valid of size $n$ and admits a feasible offline schedule $\mathrm{opt}_i$ with $0 < \mathrm{TEL}(I_i; \mathrm{opt}_i) \le 2(M - 1 + k)$.
+Moreover, for every deterministic causal scheduler $A$ at fixed memory $M$,
+\[
+\min\!\Bigl(2k(M - h),\; T\bigl(2(M + k) + (T - 1)h\bigr)\Bigr) \;\le\; 2 \sum_{i=0}^{T-1} \mathrm{TEL}(I_i; A).
+\]
+\end{theorem}
+\begin{proof}
+Let $b = A([L])_0$.
+If $b < 1 + (T-1)h$, choose $i^\star = \lfloor (b + h - 1)/h \rfloor < T$. Then $b < r_{i^\star} \le b + h$. By Lemma~\ref{lem:causal}(1) and the staggered blocking bound, $\mathrm{TEL}(I_{i^\star}; A) \ge k(b + M - r_{i^\star}) \ge k(M - h)$, which bounds the total sum from below.
+If $b \ge 1 + (T-1)h$, then $r_i \le b$ for every $0 \le i < T$; by Lemma~\ref{lem:causal}(2), $A$ cannot start $L$ before $r_i$ in $I_i$, so $\mathrm{TEL}(I_i; A) \ge (r_i + M - 1) + k = (M + k) + i h$. Summing over $0 \le i < T$ yields $2\sum_i \mathrm{TEL}(I_i; A) \ge T(2(M+k) + (T-1)h)$.
+\end{proof}
+Dividing by $2T \cdot 2(M - 1 + k)$ and choosing $T = \lfloor \sqrt{k} \rfloor + 1$ yields by Yao's minimax principle that every randomized causal scheduler against an oblivious adversary has competitive ratio $R_{\mathrm{rand}}(n, M) = \Omega\bigl(\frac{M\sqrt{n}}{M+n}\bigr)$, and in particular $R_{\mathrm{rand}}(n) = \Omega(\sqrt{n})$.
+
+\section{Formal Verification and Independent Controls}
+All definitions, lemmas, and Theorems~\ref{thm:fixed}--\ref{thm:yao} (plus Corollary~\ref{cor:fixed}) are formally verified in pure Lean~4.14.0 Core (\texttt{KVCache/Model.lean}, \texttt{Theorem1.lean}, \texttt{Theorem2.lean}, \texttt{Theorem3.lean}) with \texttt{-DwarningAsError=true} and zero external dependencies.
+Executing \texttt{Audit.lean} confirms that all 9 audited declarations depend exclusively on standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero occurrences of \texttt{sorry}, \texttt{admit}, \texttt{axiom}, \texttt{native\_decide}, \texttt{unsafe}, or \texttt{partial}.
+An independent PEP~723 Python verifier (\texttt{verify.py}) checks 7,843 $(n,M,b)$ triples for Theorem~\ref{thm:fixed} (including 120 exact branch-and-bound offline OPT computations), 4,023 bounded-prompt instances for Theorem~\ref{thm:bounded}, 36 $(M,n)$ Yao grids for Theorem~\ref{thm:yao}, and four negative controls verifying sensitivity to the memory progress convention, causality, nonpreemption, and TEL vs.\ total completion time.
+
+\paragraph{AI Methodology Disclosure.}
+An automated research workflow assisted with literature retrieval, proof structuring, Lean~4 formalization, executable verification, and manuscript drafting. All mathematical claims were machine-checked by the Lean~4.14.0 kernel and independently validated by \texttt{verify.py}; the human author retains full responsibility for verifying and approving the final manuscript.
+
+\begin{thebibliography}{9}
+\bibitem{dambrosio2026}
+I.~D'Ambrosio.
+\newblock A Tight Linear Deterministic Competitive Ratio for Fully Online KV-Cache Scheduling.
+\newblock \href{https://arxiv.org/abs/2608.16944}{arXiv:2608.16944v1}, August 2026.
+
+\bibitem{feng2026}
+Y.~Feng, S.~Liu, Z.~Yang, and Y.~Zhang.
+\newblock General Non-Clairvoyant KV-Cache Scheduling via Regime-Aware Routing.
+\newblock \href{https://arxiv.org/abs/2607.09248}{arXiv:2607.09248v1}, July 2026.
+
+\bibitem{ao2026}
+R.~Ao, G.~Luo, D.~Simchi-Levi, and X.~Wang.
+\newblock Optimizing LLM Inference: Fluid-Guided Online Scheduling with Memory Constraints.
+\newblock \href{https://arxiv.org/abs/2504.11320}{arXiv:2504.11320v4}, June 2026.
+\end{thebibliography}
+
+\end{document}

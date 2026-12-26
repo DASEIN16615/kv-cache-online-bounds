@@ -1,0 +1,27 @@
+name: Verify Lean 4 & Python
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan & Lean 4.14.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build Lean 4 (warnings as errors)
+        run: lake build -- -DwarningAsError=true
+      - name: Audit kernel axioms
+        run: lake env lean -DwarningAsError=true Audit.lean
+      - name: Hygiene check
+        run: |
+          if grep -rnE '\b(sorry|admit|axiom|native_decide|unsafe|partial)\b' KVCache/ KVCache.lean Audit.lean; then
+            echo "Forbidden token detected"
+            exit 1
+          fi
+      - name: Run independent Python verifier & negative controls
+        run: python3 verify.py

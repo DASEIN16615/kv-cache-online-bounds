@@ -1,0 +1,27 @@
+{
+  "theorem_1": {
+    "checked_triples": 7843,
+    "bruteforce_checked": 120,
+    "limit_samples": {
+      "2": 1.499998249999125,
+      "5": 2.99998850002875,
+      "10": 5.499952250358122,
+      "50": 25.498762308790333,
+      "100": 50.495025235039584
+    }
+  },
+  "theorem_2": {
+    "checked_instances": 4023,
+    "bruteforce_checked": 8
+  },
+  "theorem_3": {
+    "checked_grids": 36
+  },
+  "negative_controls": {
+    "NC1_corrupted_memory_convention": "PASS (exact rejects overlap, corrupted falsely accepts)",
+    "NC2_causality_violation": "PASS (clairvoyant TEL=38 vs causal TEL=190, ratio collapses to 1.0)",
+    "NC3_preemption_relaxation": "PASS (nonpreemptive TEL=4950 vs kill-restart TEL=198)",
+    "NC4_TEL_vs_TCT": "PASS (TEL ratio=27.82 vs TCT ratio=1.0530)"
+  },
+  "status": "ALL_CHECKS_PASS"
+}

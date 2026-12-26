@@ -1,0 +1,7 @@
+name = "kv_cache_online_bounds"
+version = "0.1.0"
+defaultTargets = ["KVCache"]
+
+[[lean_lib]]
+name = "KVCache"
+moreLeanArgs = ["-DwarningAsError=true"]
